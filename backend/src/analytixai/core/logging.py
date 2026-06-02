@@ -1,4 +1,4 @@
-"""Structured logging configuration for AnalytixAI."""
+"""Structured logging configuration."""
 
 import structlog
 import logging
@@ -6,8 +6,6 @@ from analytixai.core.config import settings
 
 def setup_logging():
     """Configure structured logging."""
-    
-    # Map string level to int
     log_level = getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO)
     
     structlog.configure(
