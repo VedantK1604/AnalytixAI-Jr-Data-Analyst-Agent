@@ -9,7 +9,7 @@ from analytixai.schemas.user import CurrentUser
 
 
 class LLMService:
-    """Centralized LLM service for the entire application."""
+    """Centralized LLM service."""
 
     def __init__(self):
         self.llm = ChatOpenAI(
@@ -17,53 +17,47 @@ class LLMService:
             model=settings.OPENAI_MODEL,
             temperature=settings.OPENAI_TEMPERATURE,
             max_tokens=2048,
-            streaming=False,  # We can enable later for real-time
         )
-        logger.info("LLMService initialized", extra={
-            "model": settings.OPENAI_MODEL,
-            "environment": settings.ENVIRONMENT
-        })
+        logger.info("LLMService initialized", extra={"model": settings.OPENAI_MODEL})
 
     async def chat_completion(
         self,
         user_message: str,
         system_prompt: Optional[str] = None,
-        current_user: Optional[CurrentUser] = None,
-        temperature: Optional[float] = None
+        history: Optional[List[Dict]] = None,
+        current_user: Optional[CurrentUser] = None
     ) -> str:
-        """Generate chat completion with proper context."""
+        """Generate chat completion with full conversation history."""
         
         messages = []
         
         if system_prompt:
             messages.append(SystemMessage(content=system_prompt))
         
+        # Add history if available
+        if history:
+            for msg in history:
+                if msg["role"] == "user":
+                    messages.append(HumanMessage(content=msg["content"]))
+                elif msg["role"] == "assistant":
+                    messages.append(SystemMessage(content=msg["content"]))  # or AIMessage
+
+        # Add current user message
         messages.append(HumanMessage(content=user_message))
 
         try:
             logger.info("LLM request started", extra={
                 "model": settings.OPENAI_MODEL,
                 "user_id": current_user.user_id if current_user else None,
-                "message_length": len(user_message)
+                "history_length": len(history) if history else 0
             })
 
             response = await self.llm.ainvoke(messages)
-            
-            logger.info("LLM request completed", extra={
-                "user_id": current_user.user_id if current_user else None
-            })
-            
             return response.content
 
         except Exception as e:
-            logger.error("LLM request failed", exc_info=True, extra={
-                "user_id": current_user.user_id if current_user else None
-            })
+            logger.error("LLM request failed", exc_info=True)
             raise
-
-    def get_llm(self):
-        """Return raw LLM instance for LangGraph agents."""
-        return self.llm
 
 
 # Global instance
