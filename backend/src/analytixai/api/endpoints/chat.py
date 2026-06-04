@@ -34,14 +34,17 @@ async def chat(
         memory_service.add_message(conv_id, "user", request.message)
 
         # Generate response with data awareness
-        response_text = await data_chat_service.generate_response(
+        result = await data_chat_service.generate_response(
             message=request.message,
             conversation_id=conv_id,
             data_id=request.data_id,
             current_user=current_user
         )
 
-        # Store assistant response
+        response_text = result["text"]
+        visualizations = result.get("visualizations", [])
+
+        # Store assistant response (only text)
         memory_service.add_message(conv_id, "assistant", response_text)
 
         return BaseResponse(
@@ -52,7 +55,8 @@ async def chat(
                 data_id=request.data_id,
                 metadata={
                     "model": "gpt-4o-mini",
-                    "user_id": current_user.user_id
+                    "user_id": current_user.user_id,
+                    "visualizations_count": len(visualizations)
                 }
             )
         )

@@ -1,14 +1,15 @@
 """Service to handle chat with data context."""
 
-from typing import Optional
+from typing import Optional, Dict, Any
 from analytixai.core.logging import logger
 from analytixai.schemas.user import CurrentUser
 from analytixai.services.data_ingestion.service import data_ingestion_service
 from analytixai.services.llm_service import llm_service
+from analytixai.services.visualization_service import visualization_service
 
 
 class DataChatService:
-    """Handles chat when data is attached."""
+    """Handles chat when data is attached with visualization support."""
 
     async def generate_response(
         self,
@@ -16,10 +17,11 @@ class DataChatService:
         conversation_id: str,
         data_id: Optional[str],
         current_user: CurrentUser
-    ) -> str:
-        """Generate LLM response with data context if available."""
+    ) -> Dict[str, Any]:
+        """Generate LLM response + visualizations if data is present."""
         
         context = ""
+        visualizations = []
         
         if data_id:
             store_key = f"{current_user.user_id}:{data_id}"
@@ -27,40 +29,32 @@ class DataChatService:
             
             if data_entry:
                 profile = data_entry["profile"]
-                df = data_entry["dataframe"]
-                
                 context = f"""
-                You have access to a dataset with the following properties:
-                - Filename: {profile.filename}
-                - Rows: {profile.num_rows}, Columns: {profile.num_columns}
-                - Columns: {', '.join(profile.columns[:10])}
-                
-                Sample data:
-                {str(profile.sample_data[:3])}
-                
-                Use this data to answer the user's question accurately.
+                Dataset: {profile.filename}
+                Rows: {profile.num_rows}, Columns: {profile.num_columns}
+                Columns: {', '.join(profile.columns[:15])}
+                Sample: {str(profile.sample_data[:2])}
                 """
-                logger.info("Data context attached to chat", extra={
-                    "user_id": current_user.user_id,
-                    "data_id": data_id,
-                    "rows": profile.num_rows
-                })
-            else:
-                context = "Note: The requested data_id was not found."
+                visualizations = await visualization_service.generate_visualizations(
+                    data_id, message, current_user
+                )
 
         system_prompt = f"""
-        You are AnalytixAI, an expert junior data analyst.
+        You are AnalytixAI, a professional junior data analyst.
         {context}
-        Be helpful, concise, and accurate. If asked about data, use the provided context.
+        Analyze the data and answer accurately. Suggest insights.
         """
 
-        response = await llm_service.chat_completion(
+        response_text = await llm_service.chat_completion(
             user_message=message,
             system_prompt=system_prompt,
             current_user=current_user
         )
         
-        return response
+        return {
+            "text": response_text,
+            "visualizations": visualizations
+        }
 
 
 # Global instance
