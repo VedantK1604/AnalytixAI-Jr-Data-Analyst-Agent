@@ -1,4 +1,4 @@
-"""Chat endpoints."""
+"""Chat endpoints - Now using LangGraph."""
 
 from fastapi import APIRouter, Depends
 from analytixai.schemas.base import BaseResponse
@@ -6,7 +6,7 @@ from analytixai.schemas.chat import ChatRequest, ChatResponse, VisualizationOutp
 from analytixai.schemas.user import CurrentUser
 from analytixai.api.dependencies import get_current_user
 from analytixai.services.memory_service import memory_service
-from analytixai.services.data_chat_service import data_chat_service
+from analytixai.agents.supervisor import graph
 from analytixai.core.logging import logger
 import uuid
 
@@ -18,55 +18,49 @@ async def chat(
     request: ChatRequest,
     current_user: CurrentUser = Depends(get_current_user)
 ):
-    """Chat endpoint with memory, data context, and visualizations."""
+    """Chat endpoint powered by LangGraph Supervisor."""
     
     conv_id = request.conversation_id or str(uuid.uuid4())
     
-    logger.info("Chat request received", extra={
+    logger.info("LangGraph chat request received", extra={
         "user_id": current_user.user_id,
         "conversation_id": conv_id,
-        "data_id": request.data_id,
-        "message_length": len(request.message)
+        "data_id": request.data_id
     })
 
     try:
         memory_service.add_message(conv_id, "user", request.message)
 
-        result = await data_chat_service.generate_response(
-            message=request.message,
-            conversation_id=conv_id,
-            data_id=request.data_id,
-            current_user=current_user
-        )
+        # Prepare initial state
+        initial_state = {
+            "messages": [{"role": "user", "content": request.message}],
+            "user_id": current_user.user_id,
+            "tenant_id": current_user.tenant_id,
+            "data_id": request.data_id,
+            "conversation_id": conv_id,
+            "next_action": None,
+            "output_type": "table_graphs",
+            "final_response": None
+        }
 
-        response_text = result["text"]
-        visualizations = result.get("visualizations", [])
+        # Run the graph
+        result = await graph.ainvoke(initial_state)
+
+        response_text = result.get("final_response", {}).get("message", "I processed your request.")
 
         memory_service.add_message(conv_id, "assistant", response_text)
 
-        # Convert to Pydantic models
-        viz_outputs = [
-            VisualizationOutput(**viz) for viz in visualizations
-        ]
-
         return BaseResponse(
-            message="Chat response generated successfully",
+            message="Response generated via LangGraph",
             data=ChatResponse(
                 message=response_text,
                 conversation_id=conv_id,
                 data_id=request.data_id,
-                visualizations=viz_outputs,
-                metadata={
-                    "model": "gpt-4o-mini",
-                    "user_id": current_user.user_id,
-                    "visualizations_count": len(viz_outputs)
-                }
+                visualizations=[],
+                metadata={"model": "gpt-4o-mini"}
             )
         )
 
     except Exception as e:
-        logger.error("Chat request failed", exc_info=True, extra={"user_id": current_user.user_id})
-        return BaseResponse(
-            success=False,
-            message=f"Failed to generate response: {str(e)}"
-        )
+        logger.error("LangGraph request failed", exc_info=True)
+        return BaseResponse(success=False, message=str(e))

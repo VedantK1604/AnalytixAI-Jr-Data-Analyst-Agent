@@ -12,6 +12,11 @@ class BaseResponse(BaseModel):
     data: Optional[Any] = None
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
+
 
 class ErrorDetail(BaseModel):
     """Error detail model."""
@@ -25,3 +30,8 @@ class ErrorResponse(BaseModel):
     success: bool = False
     error: ErrorDetail
     timestamp: datetime = Field(default_factory=datetime.utcnow)
+
+    class Config:
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
