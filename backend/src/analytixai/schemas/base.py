@@ -1,12 +1,17 @@
-"""Base schemas for consistent API responses."""
+"""Base schemas for consistent API responses with robust JSON serialization."""
 
 from pydantic import BaseModel, Field
 from typing import Any, Optional, Dict
 from datetime import datetime
 
 
+def format_datetime(dt: datetime) -> str:
+    """Safely format datetime for JSON."""
+    return dt.isoformat()
+
+
 class BaseResponse(BaseModel):
-    """Base response model for all API endpoints."""
+    """Base response model."""
     success: bool = True
     message: str = "Operation successful"
     data: Optional[Any] = None
@@ -14,7 +19,7 @@ class BaseResponse(BaseModel):
 
     class Config:
         json_encoders = {
-            datetime: lambda v: v.isoformat()
+            datetime: format_datetime
         }
 
 
@@ -33,5 +38,5 @@ class ErrorResponse(BaseModel):
 
     class Config:
         json_encoders = {
-            datetime: lambda v: v.isoformat()
+            datetime: format_datetime
         }
