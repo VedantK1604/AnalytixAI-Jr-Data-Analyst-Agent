@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends
 from analytixai.schemas.base import BaseResponse
-from analytixai.schemas.chat import ChatRequest, ChatResponse
+from analytixai.schemas.chat import ChatRequest, ChatResponse, VisualizationOutput
 from analytixai.schemas.user import CurrentUser
 from analytixai.api.dependencies import get_current_user
 from analytixai.services.memory_service import memory_service
@@ -18,7 +18,7 @@ async def chat(
     request: ChatRequest,
     current_user: CurrentUser = Depends(get_current_user)
 ):
-    """Chat endpoint with conversation memory and optional data context."""
+    """Chat endpoint with memory, data context, and visualizations."""
     
     conv_id = request.conversation_id or str(uuid.uuid4())
     
@@ -30,10 +30,8 @@ async def chat(
     })
 
     try:
-        # Store user message
         memory_service.add_message(conv_id, "user", request.message)
 
-        # Generate response with data awareness
         result = await data_chat_service.generate_response(
             message=request.message,
             conversation_id=conv_id,
@@ -44,8 +42,12 @@ async def chat(
         response_text = result["text"]
         visualizations = result.get("visualizations", [])
 
-        # Store assistant response (only text)
         memory_service.add_message(conv_id, "assistant", response_text)
+
+        # Convert to Pydantic models
+        viz_outputs = [
+            VisualizationOutput(**viz) for viz in visualizations
+        ]
 
         return BaseResponse(
             message="Chat response generated successfully",
@@ -53,10 +55,11 @@ async def chat(
                 message=response_text,
                 conversation_id=conv_id,
                 data_id=request.data_id,
+                visualizations=viz_outputs,
                 metadata={
                     "model": "gpt-4o-mini",
                     "user_id": current_user.user_id,
-                    "visualizations_count": len(visualizations)
+                    "visualizations_count": len(viz_outputs)
                 }
             )
         )
