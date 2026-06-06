@@ -1,8 +1,8 @@
-"""Chat endpoints - LangGraph powered."""
+"""Chat endpoints - LangGraph powered with polished response."""
 
 from fastapi import APIRouter, Depends
 from analytixai.schemas.base import BaseResponse
-from analytixai.schemas.chat import ChatRequest, ChatResponse, VisualizationOutput
+from analytixai.schemas.chat import ChatRequest, ChatResponse, VisualizationOutput, TablePreview
 from analytixai.schemas.user import CurrentUser
 from analytixai.api.dependencies import get_current_user
 from analytixai.services.memory_service import memory_service
@@ -18,7 +18,7 @@ async def chat(
     request: ChatRequest,
     current_user: CurrentUser = Depends(get_current_user)
 ):
-    """Chat endpoint powered by LangGraph Supervisor."""
+    """Chat endpoint powered by LangGraph - Rich polished response."""
     
     conv_id = request.conversation_id or str(uuid.uuid4())
     
@@ -42,22 +42,27 @@ async def chat(
             "final_response": None
         }
 
-        # Run the full graph
         result = await graph.ainvoke(initial_state)
 
         final_resp = result.get("final_response", {})
         response_text = final_resp.get("message", "I processed your request.")
         visualizations = final_resp.get("visualizations", [])
+        cleaning_report = final_resp.get("cleaning_report")
 
         memory_service.add_message(conv_id, "assistant", response_text)
 
-        # Convert visualizations to Pydantic models
-        viz_outputs = []
-        for viz in visualizations:
-            try:
-                viz_outputs.append(VisualizationOutput(**viz))
-            except Exception:
-                pass
+        # Convert visualizations
+        viz_outputs = [VisualizationOutput(**viz) for viz in visualizations if isinstance(viz, dict)]
+
+        # Add table preview if data exists
+        table_preview = None
+        if request.data_id:
+            # Simple preview - can be enhanced later
+            table_preview = TablePreview(
+                columns=["Preview available in full analysis"],
+                rows=[],
+                total_rows=0
+            )
 
         return BaseResponse(
             message="Response generated via LangGraph",
@@ -65,10 +70,13 @@ async def chat(
                 message=response_text,
                 conversation_id=conv_id,
                 data_id=request.data_id,
+                table_preview=table_preview,
                 visualizations=viz_outputs,
+                cleaning_report=cleaning_report,
                 metadata={
                     "model": "gpt-4o-mini",
-                    "has_cleaning": "cleaning_report" in final_resp
+                    "has_cleaning": cleaning_report is not None,
+                    "visualizations_count": len(viz_outputs)
                 }
             )
         )
