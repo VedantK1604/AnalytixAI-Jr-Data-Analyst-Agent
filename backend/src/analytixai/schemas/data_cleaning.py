@@ -5,7 +5,6 @@ from typing import List, Dict, Optional
 
 
 class CleaningReport(BaseModel):
-    """Report of cleaning operations performed."""
     original_rows: int
     original_columns: int
     cleaned_rows: int
@@ -16,7 +15,7 @@ class CleaningReport(BaseModel):
 
 
 class DataCleaningRequest(BaseModel):
-    """Request to clean a dataset."""
+    """Request to clean a dataset - User controlled."""
     data_id: str
-    auto_clean: bool = True
-    custom_instructions: Optional[str] = None
+    auto_clean: bool = False                    # Default: User must explicitly enable
+    custom_instructions: Optional[str] = None   # For advanced cleaning guidance

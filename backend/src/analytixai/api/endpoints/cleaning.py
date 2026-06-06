@@ -20,14 +20,16 @@ async def clean_data(
     
     logger.info("Data cleaning request received", extra={
         "user_id": current_user.user_id,
-        "data_id": request.data_id
+        "data_id": request.data_id,
+        "auto_clean": request.auto_clean
     })
 
     try:
         _, report = await data_cleaning_service.clean_data(
             data_id=request.data_id,
             current_user=current_user,
-            custom_instructions=request.custom_instructions
+            custom_instructions=request.custom_instructions,
+            auto_clean=request.auto_clean
         )
         
         return BaseResponse(
